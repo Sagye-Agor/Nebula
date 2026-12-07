@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Interactive Nebula Display (I.N.D.)</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#080b17;color:#e8eaf8;font-family:system-ui,sans-serif;padding:18px}#ind{max-width:900px;margin:auto;background:#080b17;border-radius:16px;overflow:hidden} .screen{position:relative;background:#02030a}canvas{display:block;width:100%;aspect-ratio:16/10}.overlay{position:absolute;top:15px;left:16px;right:16px;display:flex;justify-content:space-between;font-size:10px;letter-spacing:2px;color:#dce8ff}.live{color:#9bf5ce}.controls{padding:18px;display:grid;gap:17px}.reading{display:flex;justify-content:space-between;align-items:center;font-size:13px}strong{font-size:18px;color:white}input{width:100%;accent-color:#a38bfa;margin:10px 0 0}.ends{display:flex;justify-content:space-between;color:#9199b6;font-size:10px}.buttons{display:flex;gap:7px;flex-wrap:wrap}button{background:#1b2136;color:#e5e7ff;border:1px solid #39415b;border-radius:8px;padding:9px 12px;font-size:12px;cursor:pointer}button.active{background:#51418b;border-color:#a38bfa}.foot{color:#929bb6;font-size:11px;line-height:1.5}
+</style>
+</head><body><main id="ind"><div class="screen"><canvas id="space" width="720" height="450"></canvas><div class="overlay"><span>I.N.D. / COSMIC FIELD</span><span class="live">● LIVE SIMULATION</span></div></div>
+<div class="controls">
+<div><div class="reading"><span>Thermal sensor · Room occupancy</span><strong id="occText">45%</strong></div><input id="occ" type="range" min="0" max="100" value="45"><div class="ends"><span>Empty room</span><span>Full capacity</span></div></div>
+<div><div class="reading"><span>Microphone · Sound intensity</span><strong id="soundText">40%</strong></div><input id="sound" type="range" min="0" max="100" value="40"><div class="ends"><span>Quiet</span><span>Loud</span></div></div>
+<div class="buttons"><button data-o="5" data-s="8">Empty room</button><button data-o="35" data-s="25">Small crowd</button><button data-o="70" data-s="60">Busy room</button><button data-o="100" data-s="90">Full capacity</button><button id="auto">Auto demo</button><button id="full">Fullscreen</button></div>
+<div class="foot">Thermal occupancy controls cloud expansion, density and color diversity. Sound amplitude controls luminosity and pulsing. Sensor inputs are simulated.</div>
+</div></main>
+<script>
+(()=>{
+const root=document.getElementById('ind'),c=root.querySelector('canvas'),ctx=c.getContext('2d'),o=root.querySelector('#occ'),s=root.querySelector('#sound');
+const low=document.createElement('canvas');low.width=300;low.height=188;const lc=low.getContext('2d'),im=lc.createImageData(300,188);
+let seed=8391;function rand(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
+const table=Array.from({length:65536},rand);
+function noise(x,y){let a=Math.floor(x),b=Math.floor(y),u=x-a,v=y-b;u=u*u*(3-2*u);v=v*v*(3-2*v);let k=(a+Math.imul(b,137))&65535;let p=table[k]*(1-u)+table[(k+1)&65535]*u;let q=table[(k+137)&65535]*(1-u)+table[(k+138)&65535]*u;return p*(1-v)+q*v}
+function fb(x,y){return .52*noise(x,y)+.25*noise(x*2.07+13,y*2.07)+.13*noise(x*4.19,y*4.19+7)+.065*noise(x*8.4,y*8.4)+.035*noise(x*17,y*17)}
+const stars=Array.from({length:480},()=>[rand()*720,rand()*450,rand(),rand()*6.28,rand()]);
+let occ=.45,sound=.4,auto=false,last=0,start=performance.now();
+function frame(now){requestAnimationFrame(frame);if(now-last<65)return;last=now;let t=(now-start)/1000;
+if(auto){o.value=Math.round(50+49*Math.sin(t*.18-1));s.value=Math.round(48+42*Math.sin(t*.28));}
+root.querySelector('#occText').textContent=o.value+'%';root.querySelector('#soundText').textContent=s.value+'%';
+occ+=(o.value/100-occ)*.16;sound+=(s.value/100-sound)*.18;
+const d=im.data,spread=.38+occ*.85,light=.48+sound*1.65,pulse=1+sound*.11*Math.sin(t*2.8);
+for(let y=0;y<188;y++){for(let x=0;x<300;x++){
+let X=(x-150)/150,Y=(y-94)/94;let a=X*.86+Y*.48,b=-X*.48+Y*.86;
+let n=fb(a*3.4+22+t*.025,b*3.4+31-t*.016);let m=fb(a*4.2+9+n*2.8,b*4.2+18+n*2.4);let detail=fb(a*9+40+m*3,b*9+17+n*3);
+let bend=b+.24*Math.sin(a*4+t*.08)+.45*(n-.5);let env=Math.exp(-((a*a*.95+bend*bend*3.2)/(spread*spread)));
+let ridge=Math.exp(-Math.pow((bend-.18*Math.sin(a*5))/(.12+occ*.18),2));let cloud=Math.pow(Math.max(0,(m*.7+n*.3-.27)*2.0),1.6);let dust=Math.pow(Math.max(0,(detail-.24)*1.6),1.3);let den=env*cloud*(.5+.8*dust)*(.45+occ*.85);let filament=env*ridge*Math.pow(Math.max(0,1-Math.abs(detail-.49)*8),3)*.19;
+let hue=fb(a*2.5+80,b*2.5+60)+a*.23;let palette=[[.12,.12,1],[.28,.08,1],[.93,.08,.85],[1,.18,.38],[1,.55,.13],[.1,.9,.92],[.13,.32,1]];
+let h=Math.max(0,Math.min(5.99,(hue+.05)*(3.3+occ*3.7)));let k=Math.floor(h),f=h-k;let col=palette[k].map((v,i)=>v*(1-f)+palette[k+1][i]*f);
+let core=Math.pow(Math.max(0,den-.25),2)*2.4;let shadow=1-.72*Math.pow(Math.max(0,(.53-detail)*2.2),.7);let idx=(y*300+x)*4;
+for(let j=0;j<3;j++){let val=(den*col[j]*shadow+filament*(.35+col[j]*.65)+core*(.75+col[j]*.25))*light*pulse;d[idx+j]=Math.min(255,Math.pow(Math.max(0,val),.83)*255+2+j*2);}d[idx+3]=255;
+}}
+lc.putImageData(im,0,0);ctx.imageSmoothingEnabled=true;ctx.drawImage(low,0,0,720,450);ctx.globalCompositeOperation='screen';
+for(let st of stars){let [x,y,r,p,h]=st;let alpha=(.18+r*.7)*(.85+.15*Math.sin(t*(.6+r)+p));let size=.35+r*r*1.25;ctx.fillStyle=`rgba(${h>.7?'190,210,255':h<.2?'255,215,190':'245,245,255'},${alpha})`;ctx.beginPath();ctx.arc(x,y,size,0,Math.PI*2);ctx.fill();if(r>.985){let g=ctx.createRadialGradient(x,y,0,x,y,9);g.addColorStop(0,'rgba(210,225,255,.6)');g.addColorStop(1,'rgba(120,160,255,0)');ctx.fillStyle=g;ctx.fillRect(x-9,y-9,18,18);ctx.fillStyle='rgba(220,235,255,.35)';ctx.fillRect(x-5,y-.35,10,.7);ctx.fillRect(x-.35,y-5,.7,10);}}
+ctx.globalCompositeOperation='source-over';}
+root.querySelectorAll('button[data-o]').forEach(b=>b.onclick=()=>{auto=false;root.querySelector('#auto').classList.remove('active');o.value=b.dataset.o;s.value=b.dataset.s});
+[o,s].forEach(e=>e.oninput=()=>{auto=false;root.querySelector('#auto').classList.remove('active')});
+root.querySelector('#auto').onclick=()=>{auto=!auto;root.querySelector('#auto').classList.toggle('active',auto)};
+root.querySelector('#full').onclick=()=>{if(document.fullscreenElement){document.exitFullscreen?.()}else if(root.requestFullscreen){root.requestFullscreen().catch(()=>{})}else if(c.webkitRequestFullscreen){c.webkitRequestFullscreen()}};
+requestAnimationFrame(frame);
+})();
+</script></body></html>
